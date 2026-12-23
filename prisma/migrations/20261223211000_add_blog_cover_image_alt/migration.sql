@@ -1,0 +1,2 @@
+ALTER TABLE `BlogPost`
+    ADD COLUMN `coverImageAlt` VARCHAR(500) NULL;

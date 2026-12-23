@@ -1,0 +1,567 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum UserRole {
+  CUSTOMER
+  TECHNICIAN
+  SALES_AGENT
+  OPERATIONS_MANAGER
+  SUPER_ADMIN
+}
+
+enum StaffBaseRole {
+  TECHNICIAN
+  SALES_AGENT
+  OPERATIONS_MANAGER
+}
+
+enum OrderStatus {
+  PENDING
+  PENDING_PAYMENT
+  PENDING_CASH
+  PAID
+  DISPATCHED
+  DELIVERED
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  MPESA
+  CASH
+}
+
+enum RefundStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum PaymentCallbackOutcome {
+  MPESA_PAYMENT_CONFIRMED
+  MPESA_PAYMENT_FAILED
+}
+
+enum TaxCategory {
+  STANDARD_16
+  EXEMPT
+  ZERO_RATED
+}
+
+enum VatPricingMode {
+  UNCONFIGURED
+  TAX_EXCLUSIVE
+  TAX_INCLUSIVE
+}
+
+enum OrderItemType {
+  PRODUCT
+  KIT
+  SERVICE
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  EXPIRED
+  CONVERTED
+  CANCELLED
+}
+
+enum SiteSurveyStatus {
+  REQUESTED
+  SCHEDULED
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum SiteSurveyPropertyType {
+  RESIDENTIAL
+  COMMERCIAL
+  AGRICULTURAL_BOREHOLE
+}
+
+enum SiteSurveyRoofType {
+  IRON_SHEETS
+  CLAY_CONCRETE_TILES
+  FLAT_CONCRETE_SLAB
+  GROUND_MOUNT
+}
+
+enum CoordinateSource {
+  GPS_DEVICE
+  MAP_PIN_SELECTED
+  UNVERIFIED
+}
+
+enum WarrantyStatus {
+  PENDING_CONFIRMATION
+  WARRANTY_REGISTERED
+  NO_WARRANTY
+  NOT_APPLICABLE
+}
+
+enum CommissioningStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMMISSIONED
+  HANDED_OVER
+}
+
+enum EquipmentSerialType {
+  INVERTER
+  BATTERY
+  SOLAR_PANEL
+}
+
+model User {
+  id                     String              @id @default(cuid()) @db.VarChar(191)
+  name                   String              @db.VarChar(191)
+  email                  String              @unique @db.VarChar(191)
+  emailVerified          Boolean             @default(false)
+  image                  String?             @db.Text
+  phone                  String?             @db.VarChar(32)
+  privacyConsentAt       DateTime?
+  privacyNoticeVersion   String?             @db.VarChar(32)
+  role                   UserRole            @default(CUSTOMER)
+  customRoleId           String?             @db.VarChar(191)
+  isActive               Boolean             @default(true)
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  accounts               Account[]
+  sessions               Session[]
+  orders                 Order[]
+  siteSurveyBookings     SiteSurveyBooking[]
+  assignedSurveyBookings SiteSurveyBooking[] @relation("AssignedSurveys")
+  blogPosts              BlogPost[]
+  auditLogs              AdminAuditLog[]
+  refundsRequested       Refund[]            @relation("RefundRequests")
+  refundsApproved        Refund[]            @relation("RefundApprovals")
+  customerQuotes         Quote[]             @relation("CustomerQuotes")
+  createdQuotes          Quote[]             @relation("CreatedQuotes")
+  etimsIssuedOrders      Order[]             @relation("EtimsInvoiceIssuer")
+  installationUpdates    OrderInstallation[] @relation("InstallationRecordUpdater")
+  customRole             CustomRole?         @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+
+  @@index([customRoleId])
+}
+
+model CustomRole {
+  id              String        @id @default(cuid()) @db.VarChar(191)
+  name            String        @unique @db.VarChar(191)
+  slug            String        @unique @db.VarChar(191)
+  description     String        @db.Text
+  baseRole        StaffBaseRole
+  permissionsJson String        @db.Text
+  isActive        Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  users           User[]
+}
+
+model Session {
+  id        String   @id @default(cuid()) @db.VarChar(191)
+  expiresAt DateTime
+  token     String   @unique @db.VarChar(191)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?  @db.VarChar(191)
+  userAgent String?  @db.Text
+  userId    String   @db.VarChar(191)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid()) @db.VarChar(191)
+  accountId             String    @db.VarChar(191)
+  providerId            String    @db.VarChar(191)
+  userId                String    @db.VarChar(191)
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?   @db.Text
+  password              String?   @db.Text
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  identifier String   @db.VarChar(191)
+  value      String   @db.Text
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model Product {
+  id             String         @id @default(cuid()) @db.VarChar(191)
+  name           String         @db.VarChar(191)
+  slug           String         @unique @db.VarChar(191)
+  sku            String         @unique @db.VarChar(191)
+  category       String         @db.VarChar(191)
+  description    String         @db.Text
+  specifications Json?
+  price          Decimal        @db.Decimal(10, 2)
+  taxCategory    TaxCategory    @default(STANDARD_16)
+  stockCount     Int            @default(0)
+  imageUrl       String?        @db.Text
+  datasheetUrl   String?        @db.Text
+  deletedAt      DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  kitItems       SolarKitItem[]
+  orderItems     OrderItem[]
+}
+
+model SolarKit {
+  id          String         @id @default(cuid()) @db.VarChar(191)
+  name        String         @db.VarChar(191)
+  slug        String         @unique @db.VarChar(191)
+  description String         @db.Text
+  price       Decimal        @db.Decimal(10, 2)
+  taxCategory TaxCategory    @default(STANDARD_16)
+  deletedAt   DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  items       SolarKitItem[]
+  orderItems  OrderItem[]
+}
+
+model SolarKitItem {
+  kitId     String   @db.VarChar(191)
+  productId String   @db.VarChar(191)
+  quantity  Int
+  kit       SolarKit @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@id([kitId, productId])
+  @@index([productId])
+}
+
+model Order {
+  id                     String              @id @default(cuid()) @db.VarChar(191)
+  orderNumber            String              @unique @db.VarChar(191)
+  customerId             String?             @db.VarChar(191)
+  customerName           String              @db.VarChar(191)
+  customerEmail          String              @db.VarChar(191)
+  customerPhone          String              @db.VarChar(32)
+  deliveryAddress        String              @db.Text
+  deliveryCounty         String              @db.VarChar(191)
+  privacyConsentAt       DateTime?
+  privacyNoticeVersion   String?             @db.VarChar(32)
+  status                 OrderStatus         @default(PENDING)
+  paymentMethod          PaymentMethod
+  receiptNumber          String?             @unique @db.VarChar(255)
+  subtotalKes            Decimal             @default(0) @map("subtotal") @db.Decimal(10, 2)
+  vatAmountKes           Decimal             @default(0) @map("taxAmount") @db.Decimal(10, 2)
+  taxSummaryJson         String?             @db.Text
+  vatEnabled             Boolean             @default(false)
+  vatPricingMode         VatPricingMode      @default(UNCONFIGURED)
+  pricesIncludeVat       Boolean             @default(true)
+  standardVatRateBps     Int                 @default(1600)
+  total                  Decimal             @db.Decimal(10, 2)
+  mpesaCheckoutRequestId String?             @unique @db.VarChar(191)
+  mpesaReceiptNumber     String?             @unique @db.VarChar(64)
+  cashReceiptReference   String?             @db.VarChar(191)
+  checkoutTokenHash      String?             @db.VarChar(64)
+  paidAt                 DateTime?
+  etimsInvoiceNumber     String?             @db.VarChar(191)
+  etimsIssuedAt          DateTime?
+  etimsIssuedById        String?             @db.VarChar(191)
+  etimsCreditNoteNumber  String?             @db.VarChar(191)
+  deletedAt              DateTime?
+  refundedTotal          Decimal             @default(0) @db.Decimal(10, 2)
+  cancelledAfterPayment  Boolean             @default(false)
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  customer               User?               @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  etimsIssuedBy          User?               @relation("EtimsInvoiceIssuer", fields: [etimsIssuedById], references: [id], onDelete: SetNull)
+  items                  OrderItem[]
+  installationRecord     OrderInstallation?
+  refunds                Refund[]
+  paymentEvents          OrderPaymentEvent[]
+  convertedFromQuote     Quote?              @relation("QuoteConvertedOrder")
+
+  @@index([customerId])
+  @@index([status])
+  @@index([etimsIssuedById])
+}
+
+model OrderItem {
+  id                       String        @id @default(cuid()) @db.VarChar(191)
+  orderId                  String        @db.VarChar(191)
+  itemType                 OrderItemType @default(PRODUCT)
+  productId                String?       @db.VarChar(191)
+  kitId                    String?       @db.VarChar(191)
+  includedProductItemsJson String?       @db.Text
+  serviceDescription       String?       @db.VarChar(191)
+  quantity                 Int
+  unitPrice                Decimal       @db.Decimal(10, 2)
+  taxCategory              TaxCategory   @default(STANDARD_16)
+  taxAmount                Decimal       @default(0) @db.Decimal(10, 2)
+  order                    Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product                  Product?      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  kit                      SolarKit?     @relation(fields: [kitId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([kitId])
+}
+
+model OrderInstallation {
+  id                  String                 @id @default(cuid()) @db.VarChar(191)
+  orderId             String                 @unique @db.VarChar(191)
+  commissioningStatus CommissioningStatus    @default(NOT_STARTED)
+  commissionedAt      DateTime?
+  handedOverAt        DateTime?
+  warrantyStartAt     DateTime?
+  warrantyEndAt       DateTime?
+  warrantyNotes       String?                @db.Text
+  handoverNotes       String?                @db.Text
+  updatedById         String?                @db.VarChar(191)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  order               Order                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  updatedBy           User?                  @relation("InstallationRecordUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  equipmentSerials    OrderEquipmentSerial[]
+
+  @@index([updatedById])
+}
+
+model OrderEquipmentSerial {
+  id             String              @id @default(cuid()) @db.VarChar(191)
+  installationId String              @db.VarChar(191)
+  equipmentType  EquipmentSerialType
+  serialNumber   String              @db.VarChar(191)
+  installation   OrderInstallation   @relation(fields: [installationId], references: [id], onDelete: Cascade)
+
+  @@unique([installationId, equipmentType, serialNumber])
+  @@index([installationId, equipmentType])
+}
+
+model InstallationCaseStudy {
+  id                             String   @id @default(cuid()) @db.VarChar(191)
+  title                          String   @db.VarChar(191)
+  slug                           String   @unique @db.VarChar(191)
+  location                       String   @db.VarChar(191)
+  clientType                     String?  @db.VarChar(191)
+  description                    String   @db.Text
+  problem                        String?  @db.Text
+  solution                       String?  @db.Text
+  installedEquipment             Json?
+  performanceMetrics             Json?
+  systemSizeKw                   Decimal  @db.Decimal(6, 2)
+  systemSizeKva                  Decimal? @db.Decimal(6, 2)
+  batteryCapacityKwh             Decimal? @db.Decimal(8, 2)
+  estimatedMonthlyKplcSavingsKsh Decimal? @db.Decimal(10, 2)
+  completedAt                    DateTime
+  createdAt                      DateTime @default(now())
+}
+
+model BlogPost {
+  id            String    @id @default(cuid()) @db.VarChar(191)
+  title         String    @db.VarChar(191)
+  slug          String    @unique @db.VarChar(191)
+  category      String    @db.VarChar(191)
+  excerpt       String    @db.Text
+  content       String    @db.Text
+  coverImageUrl String?   @db.Text
+  coverImageAlt String?   @db.VarChar(500)
+  isPublished   Boolean   @default(false)
+  publishedAt   DateTime?
+  authorId      String?   @db.VarChar(191)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  author        User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([isPublished, publishedAt])
+  @@index([category, isPublished, publishedAt])
+  @@index([deletedAt])
+}
+
+model SiteSurveyBooking {
+  id                        String                 @id @default(cuid()) @db.VarChar(191)
+  bookingReference          String                 @unique @db.VarChar(32)
+  customerId                String?                @db.VarChar(191)
+  assignedTechnicianId      String?                @db.VarChar(191)
+  customerName              String                 @db.VarChar(191)
+  customerEmail             String                 @db.VarChar(191)
+  customerPhone             String                 @db.VarChar(32)
+  privacyConsentAt          DateTime?
+  privacyNoticeVersion      String?                @db.VarChar(32)
+  locationConsentAt         DateTime?
+  county                    String                 @db.VarChar(191)
+  townOrEstate              String                 @db.VarChar(191)
+  propertyAddress           String                 @db.Text
+  propertyType              SiteSurveyPropertyType
+  roofType                  SiteSurveyRoofType
+  monthlyBillKes            Decimal?               @db.Decimal(10, 2)
+  preferredDate             DateTime               @db.Date
+  recommendedInverterKva    Decimal?               @db.Decimal(6, 2)
+  recommendedBatteryKwh     Decimal?               @db.Decimal(8, 2)
+  recommendedSolarKw        Decimal?               @db.Decimal(8, 2)
+  preferredKitSlug          String?                @db.VarChar(191)
+  notes                     String?                @db.Text
+  technicianNotes           String?                @db.Text
+  customerCompletionSummary String?                @db.Text
+  warrantyStatus            WarrantyStatus?
+  inspectionPhotoUrls       String?                @db.Text
+  latitude                  Decimal?               @db.Decimal(10, 7)
+  longitude                 Decimal?               @db.Decimal(10, 7)
+  coordinateSource          CoordinateSource       @default(UNVERIFIED)
+  gpsAccuracyMeters         Int?
+  status                    SiteSurveyStatus       @default(REQUESTED)
+  createdAt                 DateTime               @default(now())
+  updatedAt                 DateTime               @updatedAt
+  customer                  User?                  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  assignedTechnician        User?                  @relation("AssignedSurveys", fields: [assignedTechnicianId], references: [id], onDelete: SetNull)
+  quotes                    Quote[]
+
+  @@index([customerId, createdAt])
+  @@index([assignedTechnicianId, status])
+  @@index([status, preferredDate])
+  @@index([county])
+}
+
+model Refund {
+  id              String        @id @default(cuid()) @db.VarChar(191)
+  orderId         String        @db.VarChar(191)
+  amount          Decimal       @db.Decimal(10, 2)
+  method          PaymentMethod
+  reference       String        @db.VarChar(191)
+  reasonCode      String        @default("OTHER") @db.VarChar(64)
+  reason          String        @db.Text
+  status          RefundStatus  @default(PENDING_APPROVAL)
+  requestedById   String        @db.VarChar(191)
+  requestedAt     DateTime      @default(now())
+  approvedById    String?       @db.VarChar(191)
+  approvedAt      DateTime?
+  rejectionReason String?       @db.Text
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  requestedBy     User          @relation("RefundRequests", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy      User?         @relation("RefundApprovals", fields: [approvedById], references: [id], onDelete: Restrict)
+
+  @@unique([method, reference])
+  @@index([orderId, status, requestedAt])
+}
+
+model OrderPaymentEvent {
+  id                 String                 @id @default(cuid()) @db.VarChar(191)
+  orderId            String                 @db.VarChar(191)
+  checkoutRequestId  String                 @unique @db.VarChar(191)
+  outcome            PaymentCallbackOutcome
+  resultCode         String                 @db.VarChar(16)
+  amount             Decimal?               @db.Decimal(10, 2)
+  mpesaReceiptNumber String?                @unique @db.VarChar(64)
+  receivedAt         DateTime               @default(now())
+  order              Order                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, receivedAt])
+}
+
+model Quote {
+  id                         String             @id @default(cuid()) @db.VarChar(191)
+  quoteNumber                String             @unique @db.VarChar(32)
+  surveyId                   String?            @db.VarChar(191)
+  customerId                 String?            @db.VarChar(191)
+  customerName               String             @db.VarChar(191)
+  customerEmail              String             @db.VarChar(191)
+  customerPhone              String             @db.VarChar(32)
+  county                     String             @db.VarChar(191)
+  town                       String             @db.VarChar(191)
+  itemsJson                  String             @db.Text
+  subtotalKes                Decimal            @map("subtotal") @db.Decimal(10, 2)
+  installationFee            Decimal            @db.Decimal(10, 2)
+  installationFeeTaxCategory TaxCategory        @default(STANDARD_16)
+  installationFeeTaxAmount   Decimal            @default(0) @db.Decimal(10, 2)
+  vatAmountKes               Decimal            @default(0) @map("taxAmount") @db.Decimal(10, 2)
+  taxSummaryJson             String?            @db.Text
+  vatEnabled                 Boolean            @default(false)
+  vatPricingMode             VatPricingMode     @default(UNCONFIGURED)
+  pricesIncludeVat           Boolean            @default(true)
+  standardVatRateBps         Int                @default(1600)
+  total                      Decimal            @db.Decimal(10, 2)
+  status                     QuoteStatus        @default(DRAFT)
+  validUntil                 DateTime
+  notes                      String             @db.Text
+  convertedOrderId           String?            @unique @db.VarChar(191)
+  createdById                String             @db.VarChar(191)
+  createdAt                  DateTime           @default(now())
+  updatedAt                  DateTime           @updatedAt
+  survey                     SiteSurveyBooking? @relation(fields: [surveyId], references: [id], onDelete: SetNull)
+  customer                   User?              @relation("CustomerQuotes", fields: [customerId], references: [id], onDelete: SetNull)
+  createdBy                  User               @relation("CreatedQuotes", fields: [createdById], references: [id], onDelete: Restrict)
+  convertedOrder             Order?             @relation("QuoteConvertedOrder", fields: [convertedOrderId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, status, createdAt])
+  @@index([surveyId])
+}
+
+model AdminAuditLog {
+  id           String   @id @default(cuid()) @db.VarChar(191)
+  actorId      String   @db.VarChar(191)
+  actorRole    UserRole
+  action       String   @db.VarChar(191)
+  targetEntity String   @map("resource") @db.VarChar(191)
+  targetId     String   @map("resourceId") @db.VarChar(191)
+  metadata     Json?    @map("details")
+  createdAt    DateTime @default(now())
+  actor        User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([actorId, createdAt])
+  @@index([targetEntity, targetId], map: "AdminAuditLog_resource_resourceId_idx")
+}
+
+model SiteSettings {
+  id                       String         @id @default("default") @db.VarChar(191)
+  companyName              String         @db.VarChar(191)
+  tagline                  String         @db.VarChar(191)
+  logoSubtext              String         @db.VarChar(191)
+  logoUrl                  String?        @db.Text
+  brandColorHex            String         @default("#38b6ff") @db.VarChar(7)
+  announcementEnabled      Boolean        @default(true)
+  announcementText         String         @db.Text
+  announcementCtaLabel     String         @db.VarChar(191)
+  announcementCtaHref      String         @db.VarChar(191)
+  salesPhone               String         @db.VarChar(32)
+  supportPhone             String         @db.VarChar(32)
+  whatsappNumber           String         @db.VarChar(32)
+  supportEmail             String         @db.VarChar(191)
+  headOfficeAddress        String         @db.Text
+  operatingHours           String         @db.Text
+  mpesaPaybillOrTill       String         @db.VarChar(191)
+  mpesaPaymentInstructions String?        @db.Text
+  cashPaymentInstructions  String?        @db.Text
+  epraLicenseNumber        String         @db.VarChar(191)
+  companyKraPin            String?        @db.VarChar(32)
+  vatEnabled               Boolean        @default(false)
+  vatPricingMode           VatPricingMode @default(UNCONFIGURED)
+  pricesIncludeVat         Boolean        @default(true)
+  standardVatRateBps       Int            @default(1600)
+  warrantyHighlightText    String         @db.Text
+  serviceCountiesJson      String         @db.Text
+  socialLinksJson          String         @db.Text
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+}

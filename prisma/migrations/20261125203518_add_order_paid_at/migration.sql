@@ -1,0 +1,6 @@
+ALTER TABLE `Order`
+    ADD COLUMN `paidAt` DATETIME(3) NULL;
+
+UPDATE `Order`
+SET `paidAt` = `updatedAt`
+WHERE `status` IN ('PAID', 'DISPATCHED', 'DELIVERED', 'PROCESSING', 'COMPLETED');

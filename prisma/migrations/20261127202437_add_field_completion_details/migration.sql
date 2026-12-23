@@ -1,0 +1,4 @@
+ALTER TABLE `SiteSurveyBooking`
+    ADD COLUMN `customerCompletionSummary` TEXT NULL,
+    ADD COLUMN `warrantyStatus` ENUM('PENDING_CONFIRMATION', 'WARRANTY_REGISTERED', 'NO_WARRANTY', 'NOT_APPLICABLE') NULL,
+    ADD COLUMN `inspectionPhotoUrls` TEXT NULL;

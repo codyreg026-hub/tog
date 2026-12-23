@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+coverage/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.vscode/settings.json
+public/uploads/brand/
+next-env.d.ts

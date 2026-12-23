@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `refund` ADD COLUMN `reasonCode` VARCHAR(64) NOT NULL DEFAULT 'OTHER';
